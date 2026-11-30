@@ -74,3 +74,9 @@ Open [Create app in the Spotify Developer Dashboard](https://developer.spotify.c
 Tap **Save**. On the app’s dashboard page, open **Settings** and copy the **Client ID**. Share a Spotify song or playlist to Pairwise, open **Connect Spotify for artists and playlist tracks**, paste the Client ID, and tap **Sign in with Spotify**. A Client Secret is unnecessary.
 
 Spotify development mode requires a Premium app owner, and the playlist items endpoint is available to owners and collaborators. Pairwise reads up to the first 50 items and lets you pick four. On Android 1.4.1 and later, Pairwise remembers your Client ID and saves your Spotify connection on the device. Use **Disconnect** to clear the connection. Spotify may ask you to approve access again when its authorization expires or is revoked.
+
+### Background joining on Android
+
+Start joining while Pairwise is open, then switch apps or lock the screen. Pairwise runs a foreground service with progress and a completion notification. Allow notifications when Android asks. Each completed group is saved to Downloads immediately. Android 15 and later impose a six-hour background service budget. Force-stopping Pairwise ends the job.
+
+Large-image joining reuses decoded photos within a bounded cache and exports the original resolution as PNG strips. Spotify’s Client ID can be used on both phones. Each phone has its own saved Spotify authorization. If lookup works on only one phone, disconnect and sign in again on that phone, checking the Spotify account shown on the approval screen.

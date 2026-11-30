@@ -60,6 +60,7 @@ public final class MainActivity extends Activity {
         });
 
         webView = new WebView(this);
+        webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         webView.setBackgroundColor(Color.rgb(246, 248, 241));
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -91,7 +92,7 @@ public final class MainActivity extends Activity {
     }
 
     void runScript(String script) {
-        if (!isFinishing() && !isDestroyed()) webView.evaluateJavascript(script, null);
+        if (webView != null && (JoinService.running || (!isFinishing() && !isDestroyed()))) webView.evaluateJavascript(script, null);
     }
 
     void setPhotoLimit(int count) {
@@ -128,7 +129,7 @@ public final class MainActivity extends Activity {
     }
 
     void exportFinished(String id, String status) {
-        if (isFinishing() || isDestroyed()) return;
+        if (!JoinService.running && (isFinishing() || isDestroyed())) return;
         webView.evaluateJavascript(
             "window.pairwiseAndroidSaveResult?.(" + org.json.JSONObject.quote(id)
                 + "," + org.json.JSONObject.quote(status) + ")",
@@ -163,6 +164,7 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (JoinService.running) { moveTaskToBack(true); return; }
         webView.evaluateJavascript(
             "(() => {const dialog=document.querySelector('dialog[open]');"
                 + "if(dialog){dialog.close();return true;}"
@@ -173,14 +175,20 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (JoinService.running) JoinService.releaseEditor = this::releaseEditor;
+        else releaseEditor();
+        super.onDestroy();
+    }
+
+    private void releaseEditor() {
         if (photoCallback != null) photoCallback.onReceiveValue(null);
         if (exportBridge != null) exportBridge.close();
         if (incomingShare != null) incomingShare.close();
         if (webView != null) {
             if (webView.getParent() instanceof FrameLayout) ((FrameLayout) webView.getParent()).removeView(webView);
             webView.destroy();
+            webView = null;
         }
-        super.onDestroy();
     }
 
     private final class LocalAssets extends WebViewClient {

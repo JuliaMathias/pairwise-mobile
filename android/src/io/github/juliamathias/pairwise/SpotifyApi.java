@@ -84,6 +84,7 @@ final class SpotifyApi {
                 Uri url = Uri.parse(ACCOUNTS + "/authorize").buildUpon()
                     .appendQueryParameter("client_id", clientId)
                     .appendQueryParameter("response_type", "code")
+                    .appendQueryParameter("show_dialog", "true")
                     .appendQueryParameter("redirect_uri", REDIRECT)
                     .appendQueryParameter("code_challenge_method", "S256")
                     .appendQueryParameter("code_challenge", encode(hash))
@@ -280,7 +281,23 @@ final class SpotifyApi {
                 }
             }
             int status = connection.getResponseCode();
-            if (status == 403) throw new IOException("Spotify restricts playlist tracks to owners and collaborators, and development apps to approved accounts.");
+            if (status == 403) {
+                String reason = "";
+                java.io.InputStream body = connection.getErrorStream();
+                if (body != null) {
+                    try {
+                        String response = new String(IncomingShare.read(body, 16 * 1024), StandardCharsets.UTF_8);
+                        JSONObject failure = new JSONObject(response);
+                        JSONObject details = failure.optJSONObject("error");
+                        if (details != null) reason = details.optString("message");
+                    } catch (IOException | JSONException ignored) { }
+                }
+                boolean playlist = url.contains("/playlists/");
+                String hint = playlist ? "Check that this Spotify account owns or collaborates on the playlist."
+                    : "Reconnect Spotify on this phone and confirm the account on the approval screen matches the one working on your other phone.";
+                throw new IOException("Spotify denied " + (playlist ? "playlist" : "artist") + " lookup (403). "
+                    + hint + (reason.isEmpty() ? "" : " Spotify says: " + reason.substring(0, Math.min(reason.length(), 250))));
+            }
             if (status == 401 || (form != null && status == 400)) throw new SpotifySessionExpired();
             if (status == 404) throw new IOException("Spotify couldn’t find this item for your account (404).");
             if (status == 429) throw new IOException("Spotify is rate-limiting lookups (429). Try again in a moment.");

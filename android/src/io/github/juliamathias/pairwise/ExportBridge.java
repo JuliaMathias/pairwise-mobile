@@ -34,6 +34,39 @@ public final class ExportBridge {
     }
 
     @JavascriptInterface
+    public void beginJoin() {
+        JoinService.prepare();
+        activity.runOnUiThread(() -> {
+            if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                activity.requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, 52);
+            }
+            try { activity.startForegroundService(new android.content.Intent(activity, JoinService.class)); }
+            catch (RuntimeException error) {
+                JoinService.running = false;
+                activity.runScript("window.pairwiseJoinBackgroundFailed?.()");
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public void joinProgress(String text) {
+        if (text != null && text.length() < 300) JoinService.update(text);
+    }
+
+    @JavascriptInterface
+    public void finishJoin(String text) {
+        if (text != null && text.length() < 300) JoinService.finish(text);
+    }
+
+    @JavascriptInterface
+    public void joinYield(String key) {
+        if (key != null && key.matches("[0-9]+")) {
+            activity.runOnUiThread(() -> activity.runScript("window.pairwiseJoinTick?.(" + org.json.JSONObject.quote(key) + ")"));
+        }
+    }
+
+    @JavascriptInterface
     public void setPhotoLimit(int count) {
         activity.setPhotoLimit(count);
     }

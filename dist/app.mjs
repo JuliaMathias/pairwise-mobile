@@ -369,14 +369,24 @@ $('generate').onclick = async () => {
   setBusy(true);
   const groups = groupInOrder(images, groupSize());
   const errors = [];
+  let saved = 0;
+  android?.beginJoin?.();
+  globalThis.pairwiseJoinBackgroundFailed = () => message('Android could not start background joining. Keep Pairwise open while it finishes.');
   for (const [index, group] of groups.entries()) {
     message(`Joining group ${index + 1} of ${groups.length}…`);
+    android?.joinProgress?.(`Group ${index + 1} of ${groups.length} · ${saved} saved to Downloads`);
     try {
-      outputs.push(await joinGroup(group, outputFilename(nameField.value, index, offset(), direction)));
+      const output = await joinGroup(group, outputFilename(nameField.value, index, offset(), direction));
+      outputs.push(output);
+      if (android?.beginJoin) {
+        const result = await downloadBlob(output.blob, output.name);
+        if (result === 'saved') saved++;
+      }
     } catch (error) {
       errors.push(`Group ${index + 1}: ${error.message}`);
     }
   }
+  android?.finishJoin?.(`${saved} images saved to Downloads.${errors.length ? ' ' + errors.length + ' groups could not finish. Open Pairwise for details.' : ''}`);
   $('result-grid').append(...outputs.map(resultCard));
   $('results').hidden = outputs.length === 0;
   $('result-summary').textContent = `${outputs.length} PNG ${outputs.length === 1 ? 'image' : 'images'}`;

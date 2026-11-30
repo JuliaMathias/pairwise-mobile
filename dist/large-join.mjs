@@ -1,3 +1,20 @@
+let tick = 0;
+const ticks = new Map();
+globalThis.pairwiseJoinTick = key => {
+  const done = ticks.get(key);
+  ticks.delete(key);
+  done?.();
+};
+
+function yieldToDevice() {
+  if (!globalThis.PairwiseAndroid?.joinYield) return new Promise(resolve => setTimeout(resolve, 0));
+  return new Promise(resolve => {
+    const key = String(++tick);
+    ticks.set(key, resolve);
+    globalThis.PairwiseAndroid.joinYield(key);
+  });
+}
+
 function pngChunk(type, data) {
   const name = new TextEncoder().encode(type);
   const chunk = new Uint8Array(data.length + 12);
@@ -77,6 +94,29 @@ export async function largeJoinPng(group, plan, borderColor) {
   if (!ctx) throw new Error('Could not prepare the image export.');
   const rowBytes = plan.width * 4 + 1;
   const bandHeight = Math.max(1, Math.min(128, Math.floor(4 * 1024 * 1024 / rowBytes)));
+  const decoded = new Map();
+  let decodedPixels = 0;
+  async function getImage(index) {
+    if (decoded.has(index)) {
+      const image = decoded.get(index);
+      decoded.delete(index);
+      decoded.set(index, image);
+      return image;
+    }
+    const pixels = group[index].width * group[index].height;
+    while (decoded.size && decodedPixels + pixels > 48_000_000) {
+      const oldest = decoded.keys().next().value;
+      decoded.get(oldest).src = '';
+      decoded.delete(oldest);
+      decodedPixels -= group[oldest].width * group[oldest].height;
+    }
+    const image = new Image();
+    image.src = group[index].url;
+    await image.decode();
+    decoded.set(index, image);
+    decodedPixels += pixels;
+    return image;
+  }
   async function* strips() {
     try {
       for (let top = 0; top < plan.height; top += bandHeight) {
@@ -96,13 +136,9 @@ export async function largeJoinPng(group, plan, borderColor) {
             const [x, y] = plan.positions[index];
             const size = plan.sizes[index];
             if (x >= left + canvas.width || x + size.width <= left || y >= top + rows || y + size.height <= top) continue;
-            const image = new Image();
-            image.src = group[index].url;
-            try {
-              await image.decode();
-              const source = plan.regions[index];
-              ctx.drawImage(image, source.x, source.y, source.width, source.height, x, y, size.width, size.height);
-            } finally { image.src = ''; }
+            const image = await getImage(index);
+            const source = plan.regions[index];
+            ctx.drawImage(image, source.x, source.y, source.width, source.height, x, y, size.width, size.height);
           }
           const pixels = ctx.getImageData(0, 0, canvas.width, rows).data;
           for (let row = 0; row < rows; row++) {
@@ -110,9 +146,13 @@ export async function largeJoinPng(group, plan, borderColor) {
           }
         }
         yield band;
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await yieldToDevice();
       }
-    } finally { canvas.width = canvas.height = 1; }
+    } finally {
+      for (const image of decoded.values()) image.src = '';
+      decoded.clear();
+      canvas.width = canvas.height = 1;
+    }
   }
   return encodeStripPng(plan.width, plan.height, strips());
 }
