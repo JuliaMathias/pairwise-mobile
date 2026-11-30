@@ -3,6 +3,7 @@ import { createCropEditor } from './crop-editor.mjs';
 import { joinComposition } from './composer.mjs';
 import { android, downloadBlob, encodePng, readPhotos, sampleFiles, saveImageFiles } from './photos.mjs';
 import { createCollage } from './collage.mjs';
+import { sharingDimensions, sharingImage } from './join-export.mjs';
 import { largeJoinPng } from './large-join.mjs';
 import { createCutout } from './cutout.mjs';
 
@@ -12,7 +13,7 @@ const offsetField = $('number-offset');
 const nameField = $('output-name');
 const fileField = $('files');
 const directions = ['vertical', 'horizontal'];
-const busyControls = ['browse', 'sample', 'add', 'clear', 'sort', ...directions, 'group-size', 'output-name', 'number-offset', 'files', 'bundle', 'save-all', 'join-fill', 'join-color', 'join-border', 'join-border-color'];
+const busyControls = ['browse', 'sample', 'add', 'clear', 'sort', ...directions, 'group-size', 'output-name', 'number-offset', 'files', 'bundle', 'save-all', 'join-fill', 'join-color', 'join-border', 'join-border-color', 'join-quality'];
 let images = [];
 let outputs = [];
 let direction = 'vertical';
@@ -53,13 +54,13 @@ function updateControls() {
   const size = groupSize();
   const namingValid = validOffset(offset());
   $('filename-preview').textContent = namingValid
-    ? outputFilename(nameField.value, 0, offset(), direction)
+    ? outputFilename(nameField.value, 0, offset(), direction).replace(/\.png$/, $('join-quality').value === 'original' ? '.png' : ' · JPG / PNG')
     : 'Enter a whole-number offset from 0 to 999999999.';
   $('generate').disabled = busy || images.length < 2 || size === null || !namingValid;
   $('decrease').disabled = busy || size === null || size === 2;
   $('increase').disabled = busy || size === Number.MAX_SAFE_INTEGER;
   const total = Math.ceil(images.length / (size ?? 2));
-  let note = `${total} PNG ${total === 1 ? 'image' : 'images'}`;
+  let note = `${total} ${total === 1 ? 'image' : 'images'}`;
   if (busy) note = 'Working…';
   else if (size === null) note = 'Enter a whole number of at least 2';
   else if (!namingValid) note = 'Enter a valid numbering offset';
@@ -273,7 +274,8 @@ async function renderPreview() {
   const group = groups[previewIndex];
   const plan = joinedPlan(group);
   const canvas = $('preview-canvas');
-  $('preview-size').textContent = `${plan.width} × ${plan.height} px`;
+  const exportSize = $('join-quality').value === 'original' ? plan : sharingDimensions(plan.width, plan.height);
+  $('preview-size').textContent = `${exportSize.width} × ${exportSize.height} px`;
   $('preview-group').textContent = `Group ${previewIndex + 1} of ${groups.length}`;
   $('preview-nav').hidden = groups.length === 1;
   $('previous-group').disabled = previewIndex === 0;
@@ -293,7 +295,7 @@ async function renderPreview() {
     canvas.getContext('2d').drawImage(scratch, 0, 0);
     canvas.setAttribute('aria-label', `${direction} preview of ${group.map(image => image.name).join(', ')}`);
     canvas.hidden = false;
-    $('preview-status').textContent = fitsExport(plan) ? '' : 'Large image · exports at full resolution';
+    $('preview-status').textContent = $('join-quality').value !== 'original' || fitsExport(plan) ? '' : 'Large image · exports at full resolution';
   } catch {
     if (active()) $('preview-status').textContent = 'This preview could not be displayed.';
   } finally {
@@ -310,6 +312,18 @@ $('show-preview').onclick = () => {
 
 async function joinGroup(group, name) {
   const plan = joinedPlan(group);
+  if ($('join-quality').value !== 'original') {
+    const size = sharingDimensions(plan.width, plan.height);
+    const canvas = node('canvas');
+    canvas.width = size.width;
+    canvas.height = size.height;
+    try {
+      await drawComposition(canvas, group, plan);
+      const blob = await sharingImage(canvas);
+      const filename = name.replace(/\.png$/, blob.type === 'image/jpeg' ? '.jpg' : '.png');
+      return { name: filename, blob, url: URL.createObjectURL(blob), width: canvas.width, height: canvas.height, sources: group.map(source => source.name) };
+    } finally { canvas.width = canvas.height = 1; }
+  }
   if (!fitsExport(plan)) {
     const blob = await largeJoinPng(group, plan, $('join-border-color').value);
     return { name, blob, url: URL.createObjectURL(blob), width: plan.width, height: plan.height, sources: group.map(source => source.name) };
@@ -339,7 +353,7 @@ function resultCard(output) {
   image.loading = 'lazy';
   preview.append(image);
   const meta = node('div', 'result-meta');
-  const link = node('a', 'button add-secondary', 'Save PNG ↓');
+  const link = node('a', 'button add-secondary', 'Save image ↓');
   link.href = output.url;
   link.download = output.name;
   if (android) {
@@ -347,10 +361,10 @@ function resultCard(output) {
       event.preventDefault();
       if (busy) return;
       setBusy(true);
-      saveMessage('Saving PNG…');
+      saveMessage('Saving image…');
       try {
         const result = await downloadBlob(output.blob, output.name);
-        saveMessage(result === 'saved' ? 'PNG saved to Downloads.' : '');
+        saveMessage(result === 'saved' ? 'Image saved to Downloads.' : '');
       } catch (error) {
         saveMessage(error.message, true);
       } finally {
@@ -389,7 +403,7 @@ $('generate').onclick = async () => {
   android?.finishJoin?.(`${saved} images saved to Downloads.${errors.length ? ' ' + errors.length + ' groups could not finish. Open Pairwise for details.' : ''}`);
   $('result-grid').append(...outputs.map(resultCard));
   $('results').hidden = outputs.length === 0;
-  $('result-summary').textContent = `${outputs.length} PNG ${outputs.length === 1 ? 'image' : 'images'}`;
+  $('result-summary').textContent = `${outputs.length} ${outputs.length === 1 ? 'image' : 'images'}`;
   setBusy(false);
   message(errors.length ? `${outputs.length} created.\n${errors.join('\n')}` : '', Boolean(errors.length));
   if (outputs.length) {
@@ -511,7 +525,7 @@ const fitHints = {
   solid: 'Keep original sizes and fill the extra space with a color.',
 };
 
-for (const id of ['join-fill', 'join-color', 'join-border', 'join-border-color']) {
+for (const id of ['join-fill', 'join-color', 'join-border', 'join-border-color', 'join-quality']) {
   $(id).oninput = () => {
     $('join-border-value').textContent = `${$('join-border').value} px`;
     $('join-fit-hint').textContent = fitHints[$('join-fill').value];

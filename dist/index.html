@@ -191,6 +191,13 @@
 
       <section class="settings appearance" aria-labelledby="join-appearance-title">
         <h2 id="join-appearance-title">Fit &amp; borders</h2>
+        <label class="control-row" for="join-quality"><span>Export size</span>
+          <select id="join-quality">
+            <option value="sharing" selected>High quality · smaller file</option>
+            <option value="original">Original size</option>
+          </select>
+        </label>
+        <p class="hint">Smaller files use up to 1536 px on the longest edge and 1 MB per image. Original size keeps every pixel.</p>
         <label class="control-row" for="join-fill"><span>Image fit</span>
           <select id="join-fill">
             <option value="transparent">Transparent padding</option>

@@ -76,7 +76,7 @@ public final class ExportBridge {
         if (pending != null || filename == null || filename.trim().isEmpty() || filename.length() > 200
             || filename.contains("/") || filename.contains("\\")) return "";
         String suffix = filename.toLowerCase(Locale.ROOT);
-        String mime = suffix.endsWith(".png") ? "image/png" : suffix.endsWith(".zip") ? "application/zip" : "";
+        String mime = suffix.endsWith(".jpg") || suffix.endsWith(".jpeg") ? "image/jpeg" : suffix.endsWith(".png") ? "image/png" : suffix.endsWith(".zip") ? "application/zip" : "";
         if (mime.isEmpty()) return "";
 
         File file = null;
