@@ -58,11 +58,11 @@ export async function readPhotos(files) {
       image.src = url;
       await image.decode();
       const { naturalWidth: width, naturalHeight: height } = image;
-      if (width * height > 40_000_000) throw new Error();
+      if (!width || !height) throw new Error();
       photos.push({ name: file.name, url, width, height });
     } catch {
       URL.revokeObjectURL(url);
-      errors.push(`${file.name}: unreadable or larger than 40 megapixels`);
+      errors.push(`${file.name}: could not be decoded on this device`);
     }
   }
   return { photos, errors };

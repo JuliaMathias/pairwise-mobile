@@ -3,6 +3,7 @@ import { createCropEditor } from './crop-editor.mjs';
 import { joinComposition } from './composer.mjs';
 import { android, downloadBlob, encodePng, readPhotos, sampleFiles, saveImageFiles } from './photos.mjs';
 import { createCollage } from './collage.mjs';
+import { largeJoinPng } from './large-join.mjs';
 import { createCutout } from './cutout.mjs';
 
 const $ = id => document.getElementById(id);
@@ -292,7 +293,7 @@ async function renderPreview() {
     canvas.getContext('2d').drawImage(scratch, 0, 0);
     canvas.setAttribute('aria-label', `${direction} preview of ${group.map(image => image.name).join(', ')}`);
     canvas.hidden = false;
-    $('preview-status').textContent = fitsExport(plan) ? '' : 'Too large to export. Try fewer images per group or a tighter crop.';
+    $('preview-status').textContent = fitsExport(plan) ? '' : 'Large image · exports at full resolution';
   } catch {
     if (active()) $('preview-status').textContent = 'This preview could not be displayed.';
   } finally {
@@ -309,13 +310,20 @@ $('show-preview').onclick = () => {
 
 async function joinGroup(group, name) {
   const plan = joinedPlan(group);
-  if (!fitsExport(plan)) throw new Error('Output is too large. Try fewer images per group or a tighter crop.');
+  if (!fitsExport(plan)) {
+    const blob = await largeJoinPng(group, plan, $('join-border-color').value);
+    return { name, blob, url: URL.createObjectURL(blob), width: plan.width, height: plan.height, sources: group.map(source => source.name) };
+  }
   const canvas = node('canvas');
   canvas.width = plan.width;
   canvas.height = plan.height;
   try {
     await drawComposition(canvas, group, plan);
     const blob = await encodePng(canvas);
+    return { name, blob, url: URL.createObjectURL(blob), width: plan.width, height: plan.height, sources: group.map(source => source.name) };
+  } catch {
+    canvas.width = canvas.height = 1;
+    const blob = await largeJoinPng(group, plan, $('join-border-color').value);
     return { name, blob, url: URL.createObjectURL(blob), width: plan.width, height: plan.height, sources: group.map(source => source.name) };
   } finally {
     canvas.width = canvas.height = 1;
