@@ -1,7 +1,8 @@
 import { detectCard, removeColor, spotifyShareLink, visibleBounds } from './cutout-core.mjs';
 import { downloadBlob, encodePng, readPhotos } from './photos.mjs';
 import { matchingLyrics, songLookupTitle } from './lyrics-search.mjs';
-import { createShareCard } from './share-card.mjs';
+import { createShareCard, shareCardPalette } from './share-card.mjs';
+import { colorGradient } from './share-palette.mjs';
 import { safePrefix } from './core.mjs';
 
 const incoming = globalThis.PairwiseShare;
@@ -38,6 +39,7 @@ export function createCutout(openCrop) {
   let generatedCard = false;
   let metadata = null;
   let dirtyCard = false;
+  let cardColor = { source: 'dark', value: null };
   let awaitingLink = '';
   let entryDraft = { lyrics: '', tracklist: '' };
   let queuedFrame = 0;
@@ -56,6 +58,7 @@ export function createCutout(openCrop) {
     $('tools-title').textContent = generatedCard ? 'Spotify card preview' : 'Cutout tools';
     $('card-options').hidden = !metadata;
     $('preview-card').disabled = busy;
+    $('background').disabled = busy;
     $('layout').disabled = busy;
     $('creator').disabled = busy;
     $('entries').disabled = busy;
@@ -395,6 +398,42 @@ export function createCutout(openCrop) {
     controls();
   }
 
+  function selectCardColor(source, value) {
+    cardColor = { source, value };
+    $('background-swatches').querySelectorAll('button').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.source === source));
+    });
+    $('custom-background').closest('label').classList.toggle('is-selected', source === 'custom');
+    markCardDirty();
+    if ($('layout').value === 'cover' || $('entry-list').querySelector('input:checked')) {
+      $('preview-card').click();
+    }
+  }
+
+  function showCardPalette(palette) {
+    cardColor = { source: 'dark', value: null };
+    $('custom-background').closest('label').classList.remove('is-selected');
+    $('custom-background').value = palette.suggested[0];
+    const colors = [['dark', null, palette.dark, 'Dark gradient']];
+    palette.suggested.forEach((color, index) => {
+      colors.push([`cover-${index}`, color, colorGradient(color), `Cover colour ${index + 1} (${color})`]);
+    });
+    $('background-swatches').replaceChildren(...colors.map(([source, color, theme, label]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'cutout-background-swatch';
+      button.dataset.source = source;
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      button.setAttribute('aria-pressed', String(source === 'dark'));
+      button.style.backgroundImage = `linear-gradient(145deg, ${theme.start}, ${theme.end})`;
+      button.onclick = () => selectCardColor(source, color);
+      return button;
+    }));
+  }
+
+  $('custom-background').onchange = event => selectCardColor('custom', event.target.value);
+
   async function renderShareCard() {
     const layout = $('layout').value;
     const entries = Array.from($('entry-list').querySelectorAll('input:checked'), box => box.value);
@@ -402,7 +441,9 @@ export function createCutout(openCrop) {
       throw new Error(layout === 'lyrics' ? 'Paste lyrics and choose at least one line.' : 'Add tracks and select at least one.');
     }
     const { blob, title, kind } = metadata;
-    const card = await createShareCard(blob, { title, kind, layout, entries, subtitle: $('creator').value.trim() });
+    const card = await createShareCard(blob, {
+      title, kind, layout, entries, subtitle: $('creator').value.trim(), color: cardColor.value,
+    });
     await load(new File([card], `${safePrefix(title) || 'spotify'}-${layout}.png`, { type: 'image/png' }), { generated: true });
     dirtyCard = false;
     inform('Card ready. Save it and include the Spotify link in your post.');
@@ -575,8 +616,10 @@ export function createCutout(openCrop) {
       const response = await fetch(`./shared-${id}`);
       if (!response.ok) throw new Error('Couldn’t load the cover image.');
       const blob = await response.blob();
+      const palette = await shareCardPalette(blob);
       if (link !== awaitingLink) return;
       metadata = { title, kind, blob, path };
+      showCardPalette(palette);
       $('spotify-setup').hidden = !incoming?.connectSpotify;
       $('layout').value = 'cover';
       for (const [value, available] of [['lyrics', kind !== 'playlist'], ['tracklist', kind === 'playlist']]) {

@@ -1,22 +1,29 @@
 import { encodePng } from './photos.mjs';
 
-function pickPalette(art) {
-  const sample = document.createElement('canvas');
-  sample.width = sample.height = 20;
-  const ctx = sample.getContext('2d');
-  ctx.drawImage(art, 0, 0, 20, 20);
-  const { data } = ctx.getImageData(0, 0, 20, 20);
-  const colors = [0, 0, 0];
-  let total = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    if (!data[i + 3]) continue;
-    const channels = [data[i], data[i + 1], data[i + 2]];
-    const weight = 32 + Math.max(...channels) - Math.min(...channels);
-    channels.forEach((channel, index) => { colors[index] += channel * weight; });
-    total += weight;
+import { colorGradient, coverPalette } from './share-palette.mjs';
+
+const covers = new WeakMap();
+
+function loadCover(blob) {
+  if (!covers.has(blob)) {
+    const art = new Image();
+    const url = URL.createObjectURL(blob);
+    art.src = url;
+    const cover = art.decode().then(() => {
+      const sample = document.createElement('canvas');
+      sample.width = sample.height = 48;
+      const ctx = sample.getContext('2d');
+      ctx.drawImage(art, 0, 0, 48, 48);
+      const { data } = ctx.getImageData(0, 0, 48, 48);
+      return { art, palette: coverPalette(data) };
+    }).finally(() => URL.revokeObjectURL(url));
+    covers.set(blob, cover);
   }
-  const mix = (factor, base) => `rgb(${colors.map((channel, i) => Math.round(base[i] + factor * channel / (total || 1))).join(' ')})`;
-  return { background: mix(.25, [28, 26, 33]), accent: mix(.57, [92, 88, 94]) };
+  return covers.get(blob);
+}
+
+export async function shareCardPalette(blob) {
+  return (await loadCover(blob)).palette;
 }
 
 function fitText(ctx, text, width) {
@@ -53,17 +60,10 @@ function drawArt(ctx, art, x, y, size) {
   ctx.restore();
 }
 
-export async function createShareCard(artBlob, { title, subtitle, layout, entries, kind }) {
-  const art = new Image();
+export async function createShareCard(artBlob, { title, subtitle, layout, entries, kind, color }) {
   const logo = new Image();
-  const url = URL.createObjectURL(artBlob);
-  art.src = url;
   logo.src = './spotify-wordmark.png';
-  try {
-    await Promise.all([art.decode(), logo.decode()]);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  const [{ art, palette }] = await Promise.all([loadCover(artBlob), logo.decode()]);
 
   const canvas = document.createElement('canvas');
   canvas.width = 720;
@@ -84,10 +84,10 @@ export async function createShareCard(artBlob, { title, subtitle, layout, entrie
   canvas.height = cover ? 796 + titleCount * 49
     : bodyStart + (lyrics ? Math.max(100, verseHeight) : Math.max(70, entries.length * 75)) + 100;
 
-  const { background, accent } = pickPalette(art);
+  const theme = color ? colorGradient(color) : palette.dark;
   const gradient = ctx.createLinearGradient(0, 0, 580, canvas.height);
-  gradient.addColorStop(0, background);
-  gradient.addColorStop(1, '#101116');
+  gradient.addColorStop(0, theme.start);
+  gradient.addColorStop(1, theme.end);
   ctx.beginPath();
   ctx.roundRect(0, 0, canvas.width, canvas.height, 32);
   ctx.clip();
@@ -99,7 +99,7 @@ export async function createShareCard(artBlob, { title, subtitle, layout, entrie
   const y = cover ? 690 : 52;
   drawArt(ctx, art, inset, cover ? 42 : 48, cover ? canvas.width - 2 * inset : 118);
   ctx.font = titleFont;
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = theme.text;
   titleLines.slice(0, titleCount).forEach((line, index) => {
     const truncated = index === titleCount - 1 && titleLines.length > titleCount;
     ctx.fillText(fitText(ctx, truncated ? `${line}…` : line, titleWidth), x, y + index * (cover ? 49 : 42));
@@ -107,16 +107,16 @@ export async function createShareCard(artBlob, { title, subtitle, layout, entrie
 
   const attribution = kind === 'playlist' && subtitle ? `Playlist by ${subtitle}` : subtitle || (kind === 'playlist' ? 'Playlist' : lyrics ? 'Song' : '');
   ctx.font = '500 26px system-ui';
-  ctx.fillStyle = '#dfdce5';
+  ctx.fillStyle = theme.secondary;
   if (attribution) ctx.fillText(fitText(ctx, attribution, titleWidth), x, y + titleCount * (cover ? 49 : 42));
 
   if (!cover) {
-    ctx.fillStyle = accent;
+    ctx.fillStyle = theme.accent;
     ctx.fillRect(48, bodyStart - 18, 62, 3);
     if (lyrics) {
       let baseline = bodyStart;
       ctx.font = '650 43px system-ui';
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = theme.text;
       for (const verse of verses) {
         for (const line of verse) {
           ctx.fillText(fitText(ctx, line, 604), 48, baseline);
@@ -129,14 +129,14 @@ export async function createShareCard(artBlob, { title, subtitle, layout, entrie
         const [name, ...artist] = entry.split(/\s+[—–-]\s+/);
         const top = bodyStart + index * 75;
         ctx.font = '600 22px system-ui';
-        ctx.fillStyle = accent;
+        ctx.fillStyle = theme.accent;
         ctx.fillText(String(index + 1).padStart(2, '0'), 48, top + 5);
         ctx.font = '600 30px system-ui';
-        ctx.fillStyle = '#fff';
+        ctx.fillStyle = theme.text;
         ctx.fillText(fitText(ctx, name, 566), 105, top);
         if (artist.length) {
           ctx.font = '24px system-ui';
-          ctx.fillStyle = '#dfdce5';
+          ctx.fillStyle = theme.secondary;
           ctx.fillText(fitText(ctx, artist.join(' — '), 566), 105, top + 35);
         }
       });
@@ -144,6 +144,7 @@ export async function createShareCard(artBlob, { title, subtitle, layout, entrie
   }
   const logoWidth = 105;
   const logoHeight = logoWidth * logo.naturalHeight / logo.naturalWidth;
+  if (theme.darkInk) ctx.filter = 'brightness(0)';
   ctx.drawImage(logo, canvas.width - 48 - logoWidth, canvas.height - 30 - logoHeight, logoWidth, logoHeight);
   return encodePng(canvas);
 }

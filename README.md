@@ -52,6 +52,8 @@ On Android, share an image to Pairwise from the system share sheet to jump strai
 
 The Spotify wordmark in generated cards is from the [official Spotify design guidelines](https://developer.spotify.com/documentation/design). It identifies the source of the metadata and cover. Share a song or playlist link to build a cover card. For a lyrics or playlist tracklist card, paste the lines or enter tracks and choose which ones to include. For an original Spotify Stories card, import the image or a screenshot and use Find card.
 
+Under **Background colour**, choose the original dark gradient, a colour sampled from the cover art, or a custom colour. The same gradient appears in the preview and exported PNG.
+
 ### Spotify details and lyric lookup on Android
 
 Lyrics cards can search LRCLIB using the song title and an optional artist. The first five lines are selected when you load lyrics. Choose 1 to 15 lines, or tap **Deselect all** to start with an empty selection. Results are kept in the current editor session. Paste lyrics manually when a recording is unavailable.

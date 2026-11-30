@@ -71,6 +71,16 @@
           <label class="cutout-format">Card layout
             <select id="cutout-layout"><option value="cover">Cover</option><option value="lyrics">Lyrics</option><option value="tracklist">Tracklist</option></select>
           </label>
+          <fieldset class="cutout-background" id="cutout-background">
+            <legend>Background colour</legend>
+            <div class="cutout-background-options">
+              <div class="cutout-background-options" id="cutout-background-swatches"></div>
+              <label class="cutout-custom-background">
+                <input type="color" id="cutout-custom-background" value="#555555">
+                Custom
+              </label>
+            </div>
+          </fieldset>
           <label class="cutout-field"><span id="cutout-creator-label">Artist (optional)</span>
             <input type="text" id="cutout-creator" maxlength="100">
           </label>
