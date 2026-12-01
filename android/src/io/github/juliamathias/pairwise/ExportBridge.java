@@ -144,8 +144,8 @@ public final class ExportBridge {
                         .setType("image/png")
                         .putExtra(android.content.Intent.EXTRA_STREAM, uri)
                         .putExtra(android.content.Intent.EXTRA_TEXT, "\n\n" + link)
-                        .setClipData(android.content.ClipData.newUri(activity.getContentResolver(), "Spotify card", uri))
                         .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    share.setClipData(android.content.ClipData.newUri(activity.getContentResolver(), "Spotify card", uri));
                     try {
                         try { activity.startActivity(new android.content.Intent(share).setPackage("com.twitter.android")); }
                         catch (android.content.ActivityNotFoundException missing) {
