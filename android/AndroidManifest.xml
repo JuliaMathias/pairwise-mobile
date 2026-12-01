@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.juliamathias.pairwise"
-    android:versionCode="13"
-    android:versionName="1.4.8">
+    android:versionCode="14"
+    android:versionName="1.4.9">
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -16,6 +16,8 @@
         android:label="Pairwise"
         android:theme="@style/PairwiseTheme"
         android:usesCleartextTraffic="false">
+        <provider android:name=".ShareProvider" android:authorities="io.github.juliamathias.pairwise.share"
+            android:exported="false" android:grantUriPermissions="true" />
         <service android:name=".JoinService" android:exported="false" android:foregroundServiceType="dataSync" />
         <activity android:name=".MainActivity"
             android:configChanges="orientation|screenLayout|screenSize|keyboardHidden"

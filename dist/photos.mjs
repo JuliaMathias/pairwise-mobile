@@ -77,7 +77,7 @@ if (android) {
     const pending = pendingSaves.get(id);
     if (!pending) return;
     pendingSaves.delete(id);
-    if (status === 'saved' || status === 'cancelled') pending.resolve(status);
+    if (status === 'saved' || status === 'cancelled' || status === 'shared') pending.resolve(status);
     else pending.reject(new Error(status));
   };
 }
@@ -91,7 +91,11 @@ function blobDataUrl(blob) {
   });
 }
 
-async function saveOnAndroid(blob, filename) {
+export async function shareOnTwitter(blob, link) {
+  return saveOnAndroid(blob, 'pairwise-spotify.png', link);
+}
+
+async function saveOnAndroid(blob, filename, shareLink = null) {
   const id = android.beginSave(filename);
   if (!id) throw new Error('Could not start saving the file.');
   try {
@@ -102,7 +106,8 @@ async function saveOnAndroid(blob, filename) {
     }
     return await new Promise((resolve, reject) => {
       pendingSaves.set(id, { resolve, reject });
-      if (!android.finishSave(id)) reject(new Error('Could not open the save dialog.'));
+      const started = shareLink ? android.finishTwitter(id, shareLink) : android.finishSave(id);
+      if (!started) reject(new Error('Could not prepare the image.'));
     });
   } catch (error) {
     pendingSaves.delete(id);

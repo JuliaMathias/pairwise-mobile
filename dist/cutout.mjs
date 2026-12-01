@@ -1,5 +1,5 @@
 import { detectCard, removeColor, spotifyShareLink, visibleBounds } from './cutout-core.mjs';
-import { downloadBlob, encodePng, readPhotos } from './photos.mjs';
+import { downloadBlob, encodePng, readPhotos, shareOnTwitter } from './photos.mjs';
 import { matchingLyrics, songLookupTitle } from './lyrics-search.mjs';
 import { createShareCard, shareCardPalette } from './share-card.mjs';
 import { colorGradient } from './share-palette.mjs';
@@ -65,6 +65,8 @@ export function createCutout(openCrop) {
     $('lookup').disabled = busy || Boolean(lyricsRequest || spotifyRequest);
     $('entry-list').querySelectorAll('input').forEach(box => { box.disabled = busy; });
     $('deselect-lyrics').disabled = busy || !$('entry-list').querySelector('input:checked');
+    $('twitter').hidden = !generatedCard || !sharedLink || !globalThis.PairwiseAndroid?.finishTwitter;
+    $('twitter').disabled = busy || !photo || dirtyCard;
     $('save').disabled = busy || !photo || (generatedCard && dirtyCard);
     $('load').disabled = busy;
     $('song').disabled = busy;
@@ -295,6 +297,18 @@ export function createCutout(openCrop) {
     controls();
     try { await load(file, { find: Boolean(sharedLink) }); }
     catch (error) { inform(error.message); }
+    finally { busy = false; controls(); }
+  };
+
+  $('twitter').onclick = async () => {
+    if (!photo || busy || dirtyCard || !generatedCard || !sharedLink) return;
+    busy = true;
+    controls();
+    try {
+      render();
+      await shareOnTwitter(await encodePng(view), sharedLink);
+      inform('Opened a draft with the image and Spotify link.');
+    } catch (error) { inform(error.message); }
     finally { busy = false; controls(); }
   };
 

@@ -120,6 +120,52 @@ public final class ExportBridge {
     }
 
     @JavascriptInterface
+    public synchronized boolean finishTwitter(String id, String link) {
+        if (!matches(id) || pending.stream == null || !"image/png".equals(pending.mime) ||
+            link == null || !link.matches("https://(?:open\\.spotify\\.com/(?:intl-[a-z]{2}/)?(?:track|playlist)/[A-Za-z0-9]{22}|spotify\\.link/[A-Za-z0-9_-]+)")) return false;
+        Pending export = pending;
+        try { export.stream.close(); export.stream = null; }
+        catch (IOException error) { clear(); return false; }
+        export.copying = true;
+        writer.execute(() -> {
+            File folder = new File(activity.getCacheDir(), "shared-cards");
+            File image = new File(folder, export.id + ".png");
+            try {
+                if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("No share directory");
+                File[] old = folder.listFiles();
+                if (old != null) for (File file : old) {
+                    if (file.lastModified() < System.currentTimeMillis() - 86_400_000L) file.delete();
+                }
+                if (!export.file.renameTo(image)) throw new IOException("Could not stage image");
+                synchronized (this) { if (pending == export) clear(); }
+                Uri uri = Uri.parse("content://" + activity.getPackageName() + ".share/" + image.getName());
+                activity.runOnUiThread(() -> {
+                    android.content.Intent share = new android.content.Intent(android.content.Intent.ACTION_SEND)
+                        .setType("image/png")
+                        .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                        .putExtra(android.content.Intent.EXTRA_TEXT, "\n\n" + link)
+                        .setClipData(android.content.ClipData.newUri(activity.getContentResolver(), "Spotify card", uri))
+                        .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    try {
+                        try { activity.startActivity(new android.content.Intent(share).setPackage("com.twitter.android")); }
+                        catch (android.content.ActivityNotFoundException missing) {
+                            activity.startActivity(android.content.Intent.createChooser(share, "Share Spotify card"));
+                        }
+                        activity.exportFinished(export.id, "shared");
+                    } catch (RuntimeException error) {
+                        activity.exportFinished(export.id, "Couldn’t open Twitter/X. Save the image and share it manually.");
+                    }
+                });
+            } catch (IOException | RuntimeException error) {
+                synchronized (this) { if (pending == export) clear(); }
+                image.delete();
+                activity.runOnUiThread(() -> activity.exportFinished(export.id, "Couldn’t prepare the image for sharing."));
+            }
+        });
+        return true;
+    }
+
+    @JavascriptInterface
     public synchronized void cancelSave(String id) {
         if (matches(id) && !pending.copying) clear();
     }
