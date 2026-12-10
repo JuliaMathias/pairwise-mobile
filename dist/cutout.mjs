@@ -22,6 +22,8 @@ function roundedRect(ctx, x, y, width, height, radius) {
   ctx.closePath();
 }
 
+const PLAYLIST_TRACK_LIMIT = 10;
+const DEFAULT_PLAYLIST_TRACKS = 5;
 const LYRIC_LINE_LIMIT = 15;
 const DEFAULT_LYRIC_LINES = 5;
 
@@ -366,14 +368,14 @@ export function createCutout(openCrop) {
   function updateEntryList() {
     const layout = $('layout').value;
     const lyrics = layout === 'lyrics';
-    const limit = lyrics ? LYRIC_LINE_LIMIT : 4;
+    const limit = lyrics ? LYRIC_LINE_LIMIT : PLAYLIST_TRACK_LIMIT;
     $('entry-editor').hidden = layout === 'cover';
     $('lookup').hidden = lyrics ? !incoming?.fetchLyrics : layout !== 'tracklist' || !incoming?.connectSpotify;
     $('lookup').textContent = lyrics ? 'Find lyrics on LRCLIB' : spotifyConnected ? 'Load Spotify tracks' : 'Connect Spotify to load tracks';
     $('lyrics-source').hidden = !lyrics || lyricsMatches.length === 0;
     $('entry-label').textContent = lyrics ? 'Paste lyrics' : 'Add playlist tracks';
     $('entry-hint').textContent = lyrics ? `Choose 1 to ${LYRIC_LINE_LIMIT} lines for the card.`
-      : 'Enter one track per line as Title — Artist, then choose up to 4.';
+      : `Enter one track per line as Title — Artist, then choose up to ${PLAYLIST_TRACK_LIMIT}.`;
     $('entry-list').replaceChildren();
     $('deselect-lyrics').hidden = true;
     if (layout === 'cover') return;
@@ -390,7 +392,7 @@ export function createCutout(openCrop) {
       box.type = 'checkbox';
       box.value = line;
       box.dataset.lineKey = key;
-      box.checked = lyrics ? selectedLyrics?.has(key) ?? index < DEFAULT_LYRIC_LINES : index < limit;
+      box.checked = lyrics ? selectedLyrics?.has(key) ?? index < DEFAULT_LYRIC_LINES : index < DEFAULT_PLAYLIST_TRACKS;
       box.onchange = () => {
         if ($('entry-list').querySelectorAll('input:checked').length > limit) {
           box.checked = false;
@@ -556,7 +558,7 @@ export function createCutout(openCrop) {
         markCardDirty();
       }
     }
-    if (layout === 'tracklist') lookupStatus(entries?.length ? 'Tracks loaded. Choose up to 4.'
+    if (layout === 'tracklist') lookupStatus(entries?.length ? `Tracks loaded. Choose up to ${PLAYLIST_TRACK_LIMIT}.`
       : 'Spotify returned no tracks. You can enter them below.');
     if ((layout === 'cover' && dirtyCard) || (layout === 'tracklist' && entries?.length && $('entries').value)) {
       $('preview-card').click();
